@@ -17,16 +17,8 @@ public sealed class authController : ControllerBase
         (bool is_dev, string language) = (Request.is_dev(), Request.header_language());
 
         string provider = (input.oauth_provider ?? "").Trim().ToLowerInvariant();
-        string oauthUserId = (input.oauth_token ?? "").Trim();
-        string resolvedEmail = "";
-
-        if (provider == "google")
-        {
-            var (isValid, email, uid, oauthError) = await GoogleService.VerifyOAuthTokenAsync(input.oauth_token, ct);
-            if (!isValid) return Ok(Failure_DTO.with_message(oauthError ?? "Invalid OAuth token"));
-            oauthUserId = uid;
-            resolvedEmail = email;
-        }
+        var (isValid, resolvedEmail, oauthUserId, oauthError) = await OAuthService.VerifyTokenAsync(provider, input.oauth_token, ct);
+        if (!isValid) return Ok(Failure_DTO.with_message(oauthError ?? "Invalid or unsupported OAuth token"));
 
         auth_oauth_model model = await auth_query.oauth(is_dev, language, provider, oauthUserId, resolvedEmail, input.is_confirm, ct);
         if (model.is_force_logout) return Unauthorized();

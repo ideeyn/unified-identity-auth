@@ -44,8 +44,9 @@ public sealed class user_migrateController : ControllerBase
 
         if (!string.IsNullOrWhiteSpace(input.oauth_provider) && !string.IsNullOrWhiteSpace(input.oauth_token))
         {
-            (bool isValid, string oauthEmail, string uid, string? error) = await GoogleService.VerifyOAuthTokenAsync(input.oauth_token, ct);
-            if (!isValid) return Ok(Failure_DTO.with_message(error ?? "Invalid OAuth token"));
+            string provider = input.oauth_provider.Trim().ToLowerInvariant();
+            (bool isValid, string oauthEmail, string uid, string? error) = await OAuthService.VerifyTokenAsync(provider, input.oauth_token, ct);
+            if (!isValid) return Ok(Failure_DTO.with_message(error ?? "Invalid or unsupported OAuth token"));
             resolvedEmail = oauthEmail;
             oauthUserId = uid;
         }
