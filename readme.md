@@ -1,4 +1,4 @@
-# Unified Identity & Multi-Session Auth Architecture (.NET 10 + Legacy old SQL Server)
+# Unified Identity & Multi-Session Auth Architecture (.NET 10 + Existing SQL Server)
 
 So, a `live 25k-user app` needs an upgrade. It previously has a fragile `phone-number-based` *single-session* login (which breaks everytime user change their phone numbers), and separate role login for lightweight side roles (So user with duplicate or multi roles have to do logout-login all the time). 
 
@@ -10,13 +10,13 @@ It's previously subscription based, means you should have `subscription id` firs
 
 ## Context & Constraints
 
-- **Live traffic**: `~25,000 active users` across *iOS and Android* (Flutter) + web admin (Laravel), sharing a very old SQL-Server database with a desktop ERP.
+- **Live traffic**: `~25,000 active users` across *iOS and Android* (Flutter) + web admin (Laravel), sharing one SQL Server database with a legacy desktop ERP.
 - **What broke before**:
   - **`phone number` IS the `primary identity`**: Whenever any user changed phone numbers/SIMs, account recovery is not doable without a CS help. and even with CS help, the history are simply lost and desynced (fatal). This is true for the most used role, while the rest of roles are dependent on custom usernames (but still tied to the same phone numbers, like for forgot password).
   - **phone number is not in international format**: So all the time when `people from different country` join the app, it is always a mess in our CS team and we IT should help the process.
   - **Separate login foreach role**: A single phone number can have multiple role, and so far, users just do logout and login all the time. And they are pretty much disintegrated. Which, comes our next problem:
-  - **Paid OTP burn**: Password resets and recovery flows depended on paid WhatsApp OTP every single time. On one month, it reached ~40% of our base users, and increased the bill up to 400% of the normal month and becomes a topic in the finance team. the normal month I said, it is ~10% of our base users, which is also arguably too big but the company just used to it.
-  - **Different Database and Server**: The ERP system (where each role data is living) is in an old SQL-Server inside a server, while the `user table` and it's `orbital tables` is in young Postgres in another separate server. Latency is real, data drift is also real since they won't ever share a single TRAN / ACID-impossible, and maintenance cost or issue tracking is just hard to do because the `generation-gap` makes them can't do any communication normally. All you can do to trace something is, create a script to do a query in one side, then do the query in the other side (and if it's multiple row, means you do a loop of query), which is a complete recipe for a disaster (and was happening).
+  - **Paid OTP burn**: Password resets and recovery flows depended on paid WhatsApp OTP every single time. On one month, it reached ~40% of our base users, and increased the bill up to 400% of the normal month, turning into a major recurring cost spike. the normal month I said, it is ~10% of our base users, which is also arguably too big but the company just used to it.
+  - **Different Database and Server**: The ERP system (where each role data is living) is in SQL-Server inside a server, while the `user table` and it's `orbital tables` is in Postgres in another separate server. Latency is real, data drift is also real since they won't ever share a single TRAN / ACID-impossible, and maintenance cost or issue tracking is just hard to do because of the driver and engine mismatch. All you can do to trace something is, create a script to do a query in one side, then do the query in the other side (and if it's multiple row, means you do a loop of query), which is a complete recipe for a disaster (and was happening).
 - **Team Constraints**: the people assigned to this app are 3 (from the whole department). `one leader` mainly to give direction (not necessarily do the code), `one FE person` that do the Flutter and Laravel side, and `me` that cover both BE and FE (I won't talk about my FE contributions here, focus more on the BE architectural decisions). ~75% of my entire-department know about SQL-server and C# (mainly VB), less of them that know API like dotnet, and no one used to JS. The app was created by a `third-party` vendor team using express as API and Postgres as separate DB, across separate Linux servers that few of us were familiar with.
 - **Time Constraints**: We were actively doing another migration for the marketplace, from an add-on feature that only able to do single product checkout to a core feature that do multiple checkout with standard marketplace capabilities (another redesign, story is on another repo). With that on schedule, and many other minor projects, we had this `unified auth` targeted a 45-days deadline before re-launch.
 - **Another Constraints**: due to some daily OTP rate-limits, I need to roll this update gradually in several days. So I need to make sure the app is working fine for both side (migrated vs not) at once. Also due to AppStore / PlayStore review delays (which can be a disaster once you need a hotfix on a live app), I need to make things more `server-driven` based, so any changes in future could deliver to users instantly without too much physical app updates. Addition, teams also hate extra tables except really needed, so the amount of tables I can create for this new auth flow is quite limited.
@@ -51,7 +51,7 @@ flowchart LR
 ```
 ^^ note: `no mobile account` for the `Desktop Trial` means the transaction are done manually through CS helpdesk, everyday. because the old architecture has so many difficulties and non-unified way to handle that --scattered workarounds, which will cost the maintenance and potential data drift if we force it.
 
-why this is a mess? when someone has more than one staff account (yes, it's allowed in our company) or just also has a membership... well, you do logout and login all the time then. good luck remembering all your credentials. Not to mention, everytime you got logged out and `forgot your password`, the only way to reset is through your phone number which is done by `paid WhatsApp OTP`. which means, the `finance team` will be "happy" to see huge numbers of bill.
+why this is a mess? when someone has more than one staff account (yes, it's allowed in our company) or just also has a membership... well, you do logout and login all the time then. good luck remembering all your credentials. Not to mention, everytime you got logged out and `forgot your password`, the only way to reset is through your phone number which is done by `paid WhatsApp OTP`. which means huge numbers of bill.
 
 ### User Flow -- My New Flow, Unified Identity
 This is what user see in the integrated flow I just proposed then made:
@@ -119,7 +119,7 @@ flowchart LR
         EP --> Q
     end
 
-    subgraph DB["Old SQL Server (Business Logic)"]
+    subgraph DB["SQL Server (Business Logic)"]
         Q --> U["users (unified user_uid)"]
         U --> MBR["member"]
         U --> STF["staff"]
